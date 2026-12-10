@@ -123,3 +123,32 @@ and `Title` is the title set during the last render. The embedded component
 harness still provides `RenderedHTML`, `CollectedCSS`, `SetBind` and
 `Dispatch`, and a handler that calls `nav.Go` or `nav.Replace` renders the new
 route when it is dispatched.
+
+## Testing Flow state across mounts
+
+Use the same Flow definition for sibling views and mount the same route tree
+twice with `router.MountTestRouter`. Each router gets a fresh Context. Dispatch
+an action on the first mount, assert the first mount's HTML includes the updated
+state and derived value, then call `Render` on the second mount and assert it
+still shows the initial value. Re-rendering the second mount is important:
+otherwise its unchanged snapshot could hide an accidental state leak.
+
+For state deliberately shared across sessions, mount two components with
+`runtime.MountTestComponent` and have both call `Use` on the same
+`flow.DefineShared` value. To observe updates without a browser:
+
+1. Set a separate `ctx.OnDirty` counter in each mount and render both once so
+   they subscribe to the flow.
+2. In the first component's handler, put two updates inside
+   `flow.Batch(ctx, func() { ... })`. Dispatch the handler and assert there was
+   zero notifications during the batch and one when it returns, measured
+   **inside** the handler. Dispatch adds its own dirty notification after the
+   handler. The harness renders once after a successful Dispatch.
+3. Assert the peer was notified, then call `peer.Render()` and verify both
+   rendered values. The peer harness does not re-render automatically, and
+   batching one context does not batch notifications in other contexts.
+
+See [Flow state](flow-state.md) for `DefineWithActions`, `DefineShared`,
+`Derived`, and `Batch`, and
+[`pkg/flow/harness_integration_test.go`](../pkg/flow/harness_integration_test.go)
+for the runnable examples.
